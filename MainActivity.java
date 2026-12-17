@@ -1,0 +1,8 @@
+package com.findtheimposter.app;
+import android.Manifest;import android.content.pm.PackageManager;import android.os.Bundle;import android.webkit.*;import androidx.activity.ComponentActivity;import androidx.core.app.ActivityCompat;import androidx.core.content.ContextCompat;
+public class MainActivity extends ComponentActivity{
+ WebView web; static final int MIC=42; PermissionRequest pending;
+ public void onCreate(Bundle b){super.onCreate(b);web=new WebView(this);WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);web.setWebViewClient(new WebViewClient());web.setWebChromeClient(new WebChromeClient(){public void onPermissionRequest(PermissionRequest r){runOnUiThread(()->{boolean audio=false;for(String x:r.getResources())if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(x))audio=true;if(!audio){r.deny();return;}if(ContextCompat.checkSelfPermission(MainActivity.this,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)r.grant(r.getResources());else{pending=r;ActivityCompat.requestPermissions(MainActivity.this,new String[]{Manifest.permission.RECORD_AUDIO},MIC);}});}});setContentView(web);if(b==null)web.loadUrl("https://find-the-imposter-v2zu.onrender.com");else web.restoreState(b);}
+ public void onRequestPermissionsResult(int c,String[] p,int[] r){super.onRequestPermissionsResult(c,p,r);if(c==MIC&&pending!=null){if(r.length>0&&r[0]==PackageManager.PERMISSION_GRANTED)pending.grant(pending.getResources());else pending.deny();pending=null;}}
+ protected void onSaveInstanceState(Bundle b){super.onSaveInstanceState(b);web.saveState(b);}public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+}

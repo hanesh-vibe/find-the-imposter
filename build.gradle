@@ -1,0 +1,2 @@
+plugins { id 'com.android.application' }
+android { namespace 'com.findtheimposter.app'; compileSdk 35; defaultConfig { applicationId 'com.findtheimposter.app'; minSdk 23; targetSdk 35; versionCode 16; versionName '1.6.0' } }

@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Find the Imposter",
+  "short_name": "Imposter",
+  "description": "Multiplayer Find the Imposter party game",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#10131c",
+  "theme_color": "#10131c",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
