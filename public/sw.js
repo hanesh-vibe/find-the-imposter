@@ -1,0 +1,4 @@
+const C='find-the-imposter-shell-v1',S=['/','/manifest.webmanifest','/icons/icon.svg'];
+self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(S)));self.skipWaiting()});
+self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(a=>Promise.all(a.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/socket.io/')||/^\/(invite-|ice-config|healthz)/.test(u.pathname))return;if(e.request.mode==='navigate'){e.respondWith(fetch(e.request).catch(()=>caches.match('/')));return;}if(S.includes(u.pathname)||u.pathname.startsWith('/icons/'))e.respondWith(caches.match(e.request).then(r=>r||fetch(e.request)));});
