@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import os from 'node:os';
 import { readFileSync } from 'node:fs';
+import { clearArrestEvent, deliverPendingArrestEvent } from './arrest-events.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -108,7 +109,7 @@ function start(r) {
   if (r.double) r.imposters.push(ids.splice(randomInt(ids.length), 1)[0]);
   r.detective = r.detectiveMode ? ids[randomInt(ids.length)] : null; r.clue = null;
   for (const p of r.players) p.word = pair[isImp(r, p.id) ? 1 : 0];
-  r.phase = 'describe'; r.round++; r.turn = randomInt(r.players.length); r.stops = new Set(); r.votes = new Map(); r.messages = []; r.result = null; r.resultId = null; r.arrestEvent = null; r.imposterDisconnects = new Set(); r.forcedCompletion = null; r.resolved = false; arm(r);
+  r.phase = 'describe'; r.round++; r.turn = randomInt(r.players.length); r.stops = new Set(); r.votes = new Map(); r.messages = []; r.result = null; r.resultId = null; clearArrestEvent(r); r.imposterDisconnects = new Set(); r.forcedCompletion = null; r.resolved = false; arm(r);
 }
 function playerFor(r, pid, socketId) { return r?.players.find(p => p.id === pid && p.socket === socketId); }
 function resolveRound(r, forced = null) {
@@ -209,6 +210,7 @@ io.on('connection', s => {
     if (r.imposterDisconnects?.has(p.id) && ['describe', 'vote'].includes(r.phase) && !r.resolved) r.imposterDisconnects.delete(p.id);
     ensureHost(r);
     s.emit('session', { code: r.code, token: p.token }); send(r);
+    deliverPendingArrestEvent(r, s);
   });
   s.on('start', d => {
     if (!hostAction(r, pid, s.id) || !['lobby', 'result'].includes(r.phase) || r.championshipEnded || r.players.filter(p => !p.left).length < (r.double ? 6 : 3) || (r.limit && r.round >= r.limit)) return;
