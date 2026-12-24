@@ -5,6 +5,8 @@ import express from 'express';
 import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import os from 'node:os';
+import { readFileSync } from 'node:fs';
+import { clearArrestEvent, deliverPendingArrestEvent } from './arrest-events.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -55,7 +57,11 @@ app.get('/healthz', (req, res) => res.json({ ok: true }));
 app.use(express.static('public'));
 const server = createServer(app), io = new Server(server);
 
-const avatars = ['😎', '🦊', '🐱', '🤖', '👻', '🐸', '🐼', '🦁', '🦉', '🐯', '👽', '🐵'];
+const legacyAvatars = ['😎', '🦊', '🐱', '🤖', '👻', '🐸', '🐼', '🦁', '🦉', '🐯', '👽', '🐵'];
+const characterCatalog = JSON.parse(readFileSync(new URL('./public/characters/catalog.json', import.meta.url), 'utf8'));
+const characterIds = new Set([...characterCatalog.map(character => character.id), ...legacyAvatars]);
+const normalizeAvatar = value => characterCatalog.some(character => character.id === value) ? value : characterCatalog.find(character => character.type === 'emoji' && character.emoji === value)?.id || 'emoji-cool';
+const audioClips = ['police-siren', 'chicken', 'explosion', 'door-opening', 'funny-burp'];
 const stats = () => ({ rounds: 0, guesses: 0, correct: 0, imposterRounds: 0, escapes: 0, streak: 0, bestStreak: 0 });
 const isImp = (r, id) => r.imposters?.includes(id);
 const safeTokenMatch = (a, b) => {
@@ -63,7 +69,7 @@ const safeTokenMatch = (a, b) => {
   return timingSafeEqual(Buffer.from(a), Buffer.from(b));
 };
 function publicPlayers(r) {
-  return r.players.map(({ id, name, score, socket, voice, arrests, avatar, statistics, reconnecting, left }) => ({ id, name, score, avatar: avatar || avatars[0], statistics: statistics || stats(), arrests: arrests || 0, online: !!socket, reconnecting: !!reconnecting, left: !!left, voice: voice || { enabled: false, speaking: false } }));
+  return r.players.map(({ id, name, score, socket, voice, arrests, avatar, statistics, reconnecting, left }) => ({ id, name, score, avatar: normalizeAvatar(avatar), statistics: statistics || stats(), arrests: arrests || 0, online: !!socket, reconnecting: !!reconnecting, left: !!left, host: r.host === id, voice: voice || { enabled: false, speaking: false } }));
 }
 function settings(r) {
   return { double: r.double, detectiveMode: r.detectiveMode, seconds: r.seconds, limit: r.limit, wheel: r.wheel, roundCategory: r.roundCategory, customPairs: r.custom, deadline: r.deadline, finished: r.phase === 'result' && r.limit > 0 && r.round >= r.limit, championshipEnded: !!r.championshipEnded, forcedCompletion: r.forcedCompletion || null };
@@ -94,15 +100,16 @@ function start(r) {
   const eligible = categories.filter(c => c !== 'All' && library.some(x => x.category === c && (r.difficulty === 'All' || x.difficulty === r.difficulty)));
   r.roundCategory = r.wheel && !r.custom.length && eligible.length ? eligible[randomInt(eligible.length)] : r.category;
   const pool = r.custom.length ? r.custom : library.filter(x => (r.roundCategory === 'All' || x.category === r.roundCategory) && (r.difficulty === 'All' || x.difficulty === r.difficulty)).map(x => x.pair);
-  const available = pool.filter(x => x.join() !== r.lastPair), choices = available.length ? available : pool;
-  const pair = choices[randomInt(choices.length)].slice(); r.lastPair = pair.join();
+  const pairKey = x => x.map(v => v.toLocaleLowerCase()).sort().join('|');
+  const available = pool.filter(x => pairKey(x) !== r.lastPair), choices = available.length ? available : pool;
+  const pair = choices[randomInt(choices.length)].slice(); r.lastPair = pairKey(pair);
   if (randomInt(2)) pair.reverse();
   const ids = r.players.map(p => p.id);
   r.imposters = [ids.splice(randomInt(ids.length), 1)[0]];
   if (r.double) r.imposters.push(ids.splice(randomInt(ids.length), 1)[0]);
   r.detective = r.detectiveMode ? ids[randomInt(ids.length)] : null; r.clue = null;
   for (const p of r.players) p.word = pair[isImp(r, p.id) ? 1 : 0];
-  r.phase = 'describe'; r.round++; r.turn = randomInt(r.players.length); r.stops = new Set(); r.votes = new Map(); r.messages = []; r.result = null; r.resultId = null; r.forcedCompletion = null; r.resolved = false; arm(r);
+  r.phase = 'describe'; r.round++; r.turn = randomInt(r.players.length); r.stops = new Set(); r.votes = new Map(); r.messages = []; r.result = null; r.resultId = null; clearArrestEvent(r); r.imposterDisconnects = new Set(); r.forcedCompletion = null; r.resolved = false; arm(r);
 }
 function playerFor(r, pid, socketId) { return r?.players.find(p => p.id === pid && p.socket === socketId); }
 function resolveRound(r, forced = null) {
@@ -121,6 +128,8 @@ function resolveRound(r, forced = null) {
   }
   const bonus = validRegularVotes > 0 && correct === 0 ? 3 : 0;
   const caught = regular.every(p => r.votes.has(p.id) && isImp(r, r.votes.get(p.id)));
+  const disconnectBonus = [...(r.imposterDisconnects || [])].some(id => isImp(r, id) && !r.players.find(p => p.id === id)?.socket) ? .5 : 0;
+  if (disconnectBonus) for (const p of r.players) p.score += disconnectBonus;
   for (const culprit of r.players.filter(p => isImp(r, p.id))) {
     culprit.score += wrong * .5 + bonus; culprit.statistics.imposterRounds++;
     if (bonus) { culprit.statistics.escapes++; culprit.statistics.streak++; culprit.statistics.bestStreak = Math.max(culprit.statistics.bestStreak, culprit.statistics.streak); }
@@ -128,8 +137,9 @@ function resolveRound(r, forced = null) {
     if (caught) culprit.arrests = (culprit.arrests || 0) + 1;
   }
   r.resultId = randomUUID();
-  r.result = { outcome: caught ? 'arrested' : bonus ? 'escaped' : 'exposed', imposter: r.players.filter(p => isImp(r, p.id)).map(p => p.name).join(' & '), wrong, correct, bonus, abstentions: r.players.filter(p => !isImp(r, p.id) && !r.votes.has(p.id)).map(p => p.name), forced, words: r.players.map(p => ({ name: p.name, word: p.word })) };
-  r.phase = 'result'; r.forcedCompletion = forced; return true;
+  const arrested = caught ? r.players.find(p => p.id === r.imposters.map(id => ({ id, votes: [...r.votes.values()].filter(target => target === id).length })).sort((a, b) => b.votes - a.votes || a.id.localeCompare(b.id))[0]?.id) : null;
+  r.result = { outcome: caught ? 'arrested' : bonus ? 'escaped' : 'exposed', imposter: r.players.filter(p => isImp(r, p.id)).map(p => p.name).join(' & '), arrestedPlayerId: arrested?.id || null, arrestedCharacterId: arrested ? normalizeAvatar(arrested.avatar) : null, wrong, correct, bonus, disconnectBonus, abstentions: r.players.filter(p => !isImp(r, p.id) && !r.votes.has(p.id)).map(p => p.name), forced, words: r.players.map(p => ({ id: p.id, name: p.name, avatar: normalizeAvatar(p.avatar), word: p.word })) };
+  r.phase = 'result'; r.forcedCompletion = forced; emitArrest(r); return true;
 }
 function normSettings(d, r) {
   const custom = Array.isArray(d.customPairs) ? d.customPairs.map(x => [String(x?.[0] || '').trim().slice(0, 80), String(x?.[1] || '').trim().slice(0, 80)]).filter(x => x[0] && x[1] && x[0].toLowerCase() !== x[1].toLowerCase()).slice(0, 100) : String(d.custom || '').split('\n').map(x => x.split('|').map(y => y.trim().slice(0, 80))).filter(x => x.length === 2 && x[0] && x[1] && x[0].toLowerCase() !== x[1].toLowerCase()).slice(0, 100);
@@ -140,6 +150,21 @@ function applySettings(r, d) {
   if (!['voice', 'text'].includes(r.mode)) for (const p of r.players) p.voice = { enabled: false, speaking: false };
 }
 function hostAction(r, pid, socketId) { return !!playerFor(r, pid, socketId) && r.host === pid; }
+function ensureHost(r) {
+  const current = r.players.find(p => p.id === r.host);
+  if (current && current.socket && !current.left) return;
+  r.host = r.players.find(p => p.socket && !p.left)?.id || null;
+}
+function emitArrest(r) {
+  if (r.result?.outcome !== 'arrested' || r.arrestEvent?.roundId === `${r.code}:${r.round}`) return;
+  const caughtImposters = r.imposters.map(id => ({ id, votes: [...r.votes.values()].filter(target => target === id).length })).sort((a, b) => b.votes - a.votes || a.id.localeCompare(b.id));
+  const arrested = r.players.find(p => p.id === caughtImposters[0]?.id);
+  if (!arrested) return;
+  const event = { id: randomUUID(), roundId: `${r.code}:${r.round}`, arrestedPlayerId: arrested.id, characterId: normalizeAvatar(arrested.avatar), name: arrested.name, arrests: arrested.arrests || 0, startsAt: Date.now() + 1200 };
+  r.arrestEvent = event;
+  for (const p of r.players) if (p.socket) io.to(p.socket).emit('arrestEvent', event);
+  for (const sid of r.spectators) io.to(sid).emit('arrestEvent', event);
+}
 function notifyForced(r, type, absent) {
   r.forcedCompletion = { type, absent: [...absent], by: r.players.find(p => p.id === r.host)?.name || 'Host' };
   for (const p of r.players) if (p.socket) io.to(p.socket).emit('forcedCompletion', r.forcedCompletion);
@@ -156,7 +181,7 @@ io.on('connection', s => {
     let code; do { code = String(randomInt(100000, 1000000)); } while (rooms.has(code));
     pid = randomUUID();
     const opts = normSettings(d);
-    r = { ...opts, code, host: pid, phase: 'lobby', spectators: new Set(), round: 0, players: [{ id: pid, socket: s.id, token: randomUUID(), name, score: 0, avatar: avatars.includes(d.avatar) ? d.avatar : avatars[0], statistics: stats() }], turn: 0, stops: new Set(), votes: new Map(), messages: [], result: null, resolved: false, championshipEnded: false, gameEnded: false };
+    r = { ...opts, code, host: pid, phase: 'lobby', spectators: new Set(), round: 0, players: [{ id: pid, socket: s.id, token: randomUUID(), name, score: 0, avatar: normalizeAvatar(d.avatar), statistics: stats() }], turn: 0, stops: new Set(), votes: new Map(), messages: [], result: null, resolved: false, championshipEnded: false, gameEnded: false };
     rooms.set(code, r); s.emit('session', { code, token: r.players[0].token }); send(r);
   });
   s.on('join', d => {
@@ -164,7 +189,7 @@ io.on('connection', s => {
     const room = rooms.get(String(d.code)), name = String(d.name || '').trim().slice(0, 30);
     if (!room || room.phase !== 'lobby' || room.players.length >= 20 || !name || room.players.some(p => p.name.toLowerCase() === name.toLowerCase())) return fail('Room unavailable or name already used');
     r = room; pid = randomUUID();
-    const p = { id: pid, socket: s.id, token: randomUUID(), name, score: 0, avatar: avatars.includes(d.avatar) ? d.avatar : avatars[0], statistics: stats() };
+    const p = { id: pid, socket: s.id, token: randomUUID(), name, score: 0, avatar: normalizeAvatar(d.avatar), statistics: stats() };
     r.players.push(p); s.emit('session', { code: r.code, token: p.token }); send(r);
   });
   s.on('watch', d => {
@@ -173,7 +198,7 @@ io.on('connection', s => {
     if (!room || room.spectators.size >= 50) return fail('Room unavailable or spectator limit reached');
     r = room; r.spectators.add(s.id); s.emit('watchSession', { code: r.code }); send(r);
   });
-  s.on('avatar', a => { const p = playerFor(r, pid, s.id); if (p && avatars.includes(a)) { p.avatar = a; send(r); } });
+  s.on('avatar', a => { const p = playerFor(r, pid, s.id); if (p && characterIds.has(a)) { p.avatar = normalizeAvatar(a); send(r); } });
   s.on('resume', d => {
     if (r || typeof d?.code !== 'string' || typeof d?.token !== 'string') return;
     const room = rooms.get(d.code), p = room?.players.find(x => safeTokenMatch(x.token, d.token));
@@ -182,7 +207,10 @@ io.on('connection', s => {
     p.socket = null; p.reconnecting = true; send(room);
     r = room; pid = p.id; p.socket = s.id; p.reconnecting = false;
     if (oldSocket && oldSocket !== s.id) io.sockets.sockets.get(oldSocket)?.disconnect(true);
+    if (r.imposterDisconnects?.has(p.id) && ['describe', 'vote'].includes(r.phase) && !r.resolved) r.imposterDisconnects.delete(p.id);
+    ensureHost(r);
     s.emit('session', { code: r.code, token: p.token }); send(r);
+    deliverPendingArrestEvent(r, s);
   });
   s.on('start', d => {
     if (!hostAction(r, pid, s.id) || !['lobby', 'result'].includes(r.phase) || r.championshipEnded || r.players.filter(p => !p.left).length < (r.double ? 6 : 3) || (r.limit && r.round >= r.limit)) return;
@@ -249,8 +277,8 @@ io.on('connection', s => {
   });
   s.on('soundboard', key => {
     const p = playerFor(r, pid, s.id);
-    if (!p || !['siren', 'laugh', 'drum', 'suspense'].includes(key) || Date.now() - (p.lastSound || 0) < 2500) return;
-    p.lastSound = Date.now(); for (const q of r.players) if (q.socket) io.to(q.socket).emit('soundboard', { key, name: p.name }); for (const sid of r.spectators) io.to(sid).emit('soundboard', { key, name: p.name });
+    if (!p || !audioClips.includes(key) || Date.now() - (p.lastSound || 0) < 2500) return;
+    p.lastSound = Date.now(); const event = { key, name: p.name, eventId: randomUUID() }; for (const q of r.players) if (q.socket) io.to(q.socket).emit('soundboard', event); for (const sid of r.spectators) io.to(sid).emit('soundboard', event);
   });
   s.on('reaction', emoji => {
     const p = playerFor(r, pid, s.id);
@@ -270,7 +298,7 @@ io.on('connection', s => {
   s.on('leaveRoom', () => {
     if (!r) return;
     const p = playerFor(r, pid, s.id);
-    if (p) { p.socket = null; p.left = true; p.token = randomUUID(); p.voice = { enabled: false, speaking: false }; if (r.host === p.id) r.host = r.players.find(x => !x.left && x.socket)?.id || r.players.find(x => !x.left)?.id || r.host; }
+    if (p) { if (isImp(r, p.id) && ['describe', 'vote'].includes(r.phase) && !r.resolved) r.imposterDisconnects?.add(p.id); p.socket = null; p.left = true; p.token = randomUUID(); p.voice = { enabled: false, speaking: false }; ensureHost(r); }
     r.spectators.delete(s.id);
     s.disconnect(true); send(r);
   });
@@ -278,7 +306,10 @@ io.on('connection', s => {
     if (!r) return;
     r.spectators.delete(s.id);
     const p = r.players.find(x => x.id === pid);
-    if (p?.socket === s.id) { p.socket = null; p.reconnecting = false; p.voice = { enabled: false, speaking: false }; }
+    if (p?.socket === s.id) {
+      if (isImp(r, p.id) && ['describe', 'vote'].includes(r.phase) && !r.resolved) r.imposterDisconnects?.add(p.id);
+      p.socket = null; p.reconnecting = false; p.voice = { enabled: false, speaking: false }; ensureHost(r);
+    }
     send(r);
     const room = r;
     setTimeout(() => { if (room.players.every(x => !x.socket) && !room.spectators.size) rooms.delete(room.code); }, 30 * 60 * 1000).unref();

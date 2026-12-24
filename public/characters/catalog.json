@@ -1,0 +1,182 @@
+[
+  {
+    "row": 0,
+    "description": "A bold team leader who trusts her instincts.",
+    "id": "human-indigo",
+    "col": 0,
+    "name": "Indigo",
+    "type": "human"
+  },
+  {
+    "row": 0,
+    "description": "An upbeat explorer who makes friends fast.",
+    "id": "human-kai",
+    "col": 1,
+    "name": "Kai",
+    "type": "human"
+  },
+  {
+    "row": 0,
+    "description": "A thoughtful observer who notices every detail.",
+    "id": "human-mira",
+    "col": 2,
+    "name": "Mira",
+    "type": "human"
+  },
+  {
+    "row": 0,
+    "description": "A calm strategist who keeps a cool head.",
+    "id": "human-ren",
+    "col": 3,
+    "name": "Ren",
+    "type": "human"
+  },
+  {
+    "row": 1,
+    "description": "A fearless competitor with a big heart.",
+    "id": "human-zuri",
+    "col": 0,
+    "name": "Zuri",
+    "type": "human"
+  },
+  {
+    "row": 1,
+    "description": "A curious bookworm with a clever grin.",
+    "id": "human-elliot",
+    "col": 1,
+    "name": "Elliot",
+    "type": "human"
+  },
+  {
+    "row": 1,
+    "description": "A sharp-eyed fox detective with a playful streak.",
+    "id": "animal-fox",
+    "col": 2,
+    "name": "Foxley",
+    "type": "animal"
+  },
+  {
+    "row": 1,
+    "description": "A cool cat musician who follows the beat.",
+    "id": "animal-cat",
+    "col": 3,
+    "name": "Mochi",
+    "type": "animal"
+  },
+  {
+    "row": 2,
+    "description": "A cheerful panda inventor who loves a puzzle.",
+    "id": "animal-panda",
+    "col": 0,
+    "name": "Pip",
+    "type": "animal"
+  },
+  {
+    "row": 2,
+    "description": "A loyal wolf who always has your back.",
+    "id": "animal-wolf",
+    "col": 1,
+    "name": "Ash",
+    "type": "animal"
+  },
+  {
+    "row": 2,
+    "description": "A quick-thinking rabbit with sunny energy.",
+    "id": "animal-rabbit",
+    "col": 2,
+    "name": "Clover",
+    "type": "animal"
+  },
+  {
+    "row": 2,
+    "description": "A friendly golden retriever who lifts the team.",
+    "id": "animal-dog",
+    "col": 3,
+    "name": "Sunny",
+    "type": "animal"
+  },
+  {
+    "description": "The classic confident look.",
+    "name": "Cool",
+    "type": "emoji",
+    "id": "emoji-cool",
+    "emoji": "😎"
+  },
+  {
+    "description": "Quick, clever and curious.",
+    "name": "Fox",
+    "type": "emoji",
+    "id": "emoji-fox",
+    "emoji": "🦊"
+  },
+  {
+    "description": "Quietly observant.",
+    "name": "Cat",
+    "type": "emoji",
+    "id": "emoji-cat",
+    "emoji": "🐱"
+  },
+  {
+    "description": "Logical and hard to read.",
+    "name": "Robot",
+    "type": "emoji",
+    "id": "emoji-robot",
+    "emoji": "🤖"
+  },
+  {
+    "description": "A mysterious presence.",
+    "name": "Ghost",
+    "type": "emoji",
+    "id": "emoji-ghost",
+    "emoji": "👻"
+  },
+  {
+    "description": "A cheerful wildcard.",
+    "name": "Frog",
+    "type": "emoji",
+    "id": "emoji-frog",
+    "emoji": "🐸"
+  },
+  {
+    "description": "Calm, friendly and steady.",
+    "name": "Panda",
+    "type": "emoji",
+    "id": "emoji-panda",
+    "emoji": "🐼"
+  },
+  {
+    "description": "A natural leader.",
+    "name": "Lion",
+    "type": "emoji",
+    "id": "emoji-lion",
+    "emoji": "🦁"
+  },
+  {
+    "description": "A patient observer.",
+    "name": "Owl",
+    "type": "emoji",
+    "id": "emoji-owl",
+    "emoji": "🦉"
+  },
+  {
+    "description": "Bold and competitive.",
+    "name": "Tiger",
+    "type": "emoji",
+    "id": "emoji-tiger",
+    "emoji": "🐯"
+  },
+  {
+    "description": "A curious visitor.",
+    "name": "Alien",
+    "type": "emoji",
+    "id": "emoji-alien",
+    "emoji": "👽"
+  },
+  {
+    "description": "Playful and unpredictable.",
+    "name": "Monkey",
+    "type": "emoji",
+    "id": "emoji-monkey",
+    "emoji": "🐵"
+  }
+]
